@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a73e8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Gemini Celular" />
+  <title>Gemini - Gerenciador do Celular</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --surface-alt: #f1f3f4;
+      --primary: #1a73e8;
+      --primary-light: #e8f0fe;
+      --text: #1f1f1f;
+      --text-muted: #5f6368;
+      --border: #e0e3e7;
+      --danger: #d93025;
+      --success: #188038;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    header {
+      height: 58px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 50%; border: none;
+      background: transparent; color: var(--text); font-size: 20px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .icon-btn:active { background: var(--surface-alt); }
+    .header-title { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .sync-badge {
+      font-size: 11px; padding: 4px 10px; border-radius: 999px;
+      background: var(--surface-alt); color: var(--text-muted); font-weight: 500;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .sync-badge.ok { background: #e6f4ea; color: var(--success); }
+
+    /* Drawer Sidebar */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 30;
+    }
+    .overlay.open { opacity: 1; pointer-events: auto; }
+
+    aside {
+      position: fixed; top: 0; left: 0; bottom: 0; width: 290px; max-width: 82vw;
+      background: var(--surface); z-index: 40;
+      transform: translateX(-100%); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      display: flex; flex-direction: column; box-shadow: 2px 0 16px rgba(0,0,0,0.12);
+    }
+    aside.open { transform: translateX(0); }
+
+    .drawer-header {
+      padding: 20px 18px 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 12px;
+    }
+    .gemini-star {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: bold; flex-shrink: 0;
+    }
+    .drawer-header h1 { font-size: 18px; font-weight: 600; }
+    .drawer-header p { font-size: 12px; color: var(--text-muted); }
+
+    .drawer-scroll { flex: 1; overflow-y: auto; padding: 12px 10px; }
+    .nav-section {
+      font-size: 11px; font-weight: 600; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.6px; padding: 10px 12px 6px;
+    }
+    .nav-item {
+      width: 100%; border: none; background: transparent; color: var(--text);
+      padding: 11px 12px; border-radius: 12px; font-size: 14px; font-weight: 500;
+      display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left;
+      margin-bottom: 2px;
+    }
+    .nav-item:hover { background: var(--surface-alt); }
+    .nav-item.active { background: var(--primary-light); color: var(--primary); font-weight: 600; }
+    .nav-item span.ico { font-size: 18px; width: 22px; text-align: center; }
+
+    /* Main Content */
+    main { flex: 1; overflow-y: auto; position: relative; display: flex; flex-direction: column; }
+    .tab-view { display: none; flex: 1; flex-direction: column; padding: 16px; max-width: 820px; width: 100%; margin: 0 auto; }
+    .tab-view.active { display: flex; }
+
+    /* Cards & Forms */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; margin-bottom: 14px;
+    }
+    .card h2 { font-size: 16px; margin-bottom: 6px; }
+    .card p.sub { font-size: 13px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.4; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin: 10px 0 4px; }
+    input[type="text"], input[type="password"], input[type="url"], textarea, select {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border);
+      font-size: 14px; font-family: inherit; background: var(--bg); color: var(--text);
+    }
+    textarea { resize: vertical; min-height: 90px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 10px; border: none; font-size: 14px;
+      font-weight: 600; cursor: pointer; background: var(--primary); color: #fff;
+    }
+    .btn.secondary { background: var(--surface-alt); color: var(--text); }
+    .btn.danger { background: #fce8e6; color: var(--danger); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* Chat View */
+    #tab-chat { padding: 0; max-width: 860px; }
+    .chat-messages {
+      flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .msg {
+      max-width: 86%; padding: 12px 14px; border-radius: 16px; font-size: 14px;
+      line-height: 1.45; white-space: pre-wrap; word-wrap: break-word;
+    }
+    .msg.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+    .msg.ai { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .chat-bar {
+      padding: 10px 12px; background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; gap: 8px; align-items: center;
+    }
+    .chat-bar input { flex: 1; border-radius: 24px; padding: 11px 16px; }
+
+    /* List items */
+    .list-item {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+      padding: 12px; border-radius: 12px; background: var(--surface);
+      border: 1px solid var(--border); margin-bottom: 8px;
+    }
+    .list-item.done span.txt { text-decoration: line-through; color: var(--text-muted); }
+    .list-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; font-size: 14px; line-height: 1.4; }
+    .del-btn { border: none; background: transparent; color: var(--text-muted); font-size: 16px; cursor: pointer; padding: 2px 6px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+    .stat-box { background: var(--bg); padding: 12px; border-radius: 12px; border: 1px solid var(--border); }
+    .stat-box .k { font-size: 11px; color: var(--text-muted); text-transform: uppercase; }
+    .stat-box .v { font-size: 18px; font-weight: 700; margin-top: 4px; }
+
+    .toast {
+      position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+      background: #202124; color: #fff; padding: 10px 16px; border-radius: 999px;
+      font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 100;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-left">
+      <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+      <div class="header-title" id="topTitle">Conversa principal</div>
+    </div>
+    <div class="sync-badge" id="syncStatus">☁️ Local</div>
+  </header>
+
+  <div class="overlay" id="overlay"></div>
+
+  <aside id="drawer">
+    <div class="drawer-header">
+      <div class="gemini-star">✦</div>
+      <div>
+        <h1>Gemini</h1>
+        <p>Gerenciador do Celular</p>
+      </div>
+    </div>
+    <div class="drawer-scroll">
+      <div class="nav-section">Abas</div>
+      <button class="nav-item active" data-tab="chat" data-title="Conversa principal"><span class="ico">💬</span>Conversa principal</button>
+      <button class="nav-item" data-tab="feed" data-title="Feed & Resumos"><span class="ico">📰</span>Feed & Resumos</button>
+      <button class="nav-item" data-tab="ideias" data-title="Ideias & Notas"><span class="ico">💡</span>Ideias & Notas</button>
+      <button class="nav-item" data-tab="metas" data-title="Metas"><span class="ico">☑️</span>Metas</button>
+      <button class="nav-item" data-tab="biblioteca" data-title="Biblioteca & Arquivos"><span class="ico">📚</span>Biblioteca & Arquivos</button>
+
+      <div class="nav-section">Mais</div>
+      <button class="nav-item" data-tab="conectores" data-title="Conectores (Apps & APIs)"><span class="ico">🔌</span>Conectores (Apps & APIs)</button>
+      <button class="nav-item" data-tab="acompanhador" data-title="Acompanhador"><span class="ico">📊</span>Acompanhador</button>
+      <button class="nav-item" data-tab="tarefas" data-title="Painel das tarefas"><span class="ico">📋</span>Painel das tarefas</button>
+      <button class="nav-item" data-tab="cerebro" data-title="Segundo cérebro"><span class="ico">🧠</span>Segundo cérebro</button>
+      <button class="nav-item" data-tab="automacao" data-title="Automação do celular"><span class="ico">📱</span>Automação do celular</button>
+    </div>
+  </aside>
+
+  <main>
+    <!-- 1. CONVERSA PRINCIPAL -->
+    <section class="tab-view active" id="tab-chat">
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-bar">
+        <input type="text" id="chatInput" placeholder="Pergunte ao Gemini..." />
+        <button class="btn" id="sendBtn">Enviar</button>
+      </div>
+    </section>
+
+    <!-- 2. FEED & RESUMOS -->
+    <section class="tab-view" id="tab-feed">
+      <div class="card">
+        <h2>Resumo Inteligente do Dia</h2>
+        <p class="sub">O Gemini analisa suas tarefas pendentes, metas, ideias e Segundo Cérebro para gerar um briefing rápido.</p>
+        <button class="btn" id="genBriefingBtn">✦ Gerar Resumo Agora</button>
+        <div id="briefingOutput" style="margin-top:14px; white-space:pre-wrap; font-size:14px; line-height:1.5;"></div>
+      </div>
+    </section>
+
+    <!-- 3. IDEIAS & NOTAS -->
+    <section class="tab-view" id="tab-ideias">
+      <div class="card">
+        <h2>Nova Ideia ou Nota</h2>
+        <textarea id="ideiaInput" placeholder="Anote uma ideia rápida..."></textarea>
+        <div class="btn-row"><button class="btn" id="addIdeiaBtn">Salvar Ideia</button></div>
+      </div>
+      <div id="ideiasList"></div>
+    </section>
+
+    <!-- 4. METAS -->
+    <section class="tab-view" id="tab-metas">
+      <div class="card">
+        <h2>Nova Meta</h2>
+        <input type="text" id="metaInput" placeholder="Ex: Concluir projeto até sexta..." />
+        <div class="btn-row"><button class="btn" id="addMetaBtn">Adicionar Meta</button></div>
+      </div>
+      <div id="metasList"></div>
+    </section>
+
+    <!-- 5. BIBLIOTECA & ARQUIVOS -->
+    <section class="tab-view" id="tab-biblioteca">
+      <div class="card">
+        <h2>Backup Local (JSON)</h2>
+        <p class="sub">Exporte toda a sua base de dados para um arquivo ou importe um backup anterior.</p>
+        <div class="btn-row">
+          <button class="btn" id="exportJsonBtn">⬇️ Baixar JSON</button>
+          <button class="btn secondary" id="clearChatBtn">🗑️ Limpar Chat</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. CONECTORES -->
+    <section class="tab-view" id="tab-conectores">
+      <div class="card">
+        <h2>🔑 Gemini API</h2>
+        <p class="sub">Salva apenas localmente no seu celular (localStorage).</p>
+        <label for="geminiKeyInput">Chave da API do Gemini (AIza...)</label>
+        <input type="password" id="geminiKeyInput" placeholder="Cole sua chave AIza..." />
+        <label for="geminiModelInput">Modelo</label>
+        <select id="geminiModelInput">
+          <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          <option value="gemini-1.5-pro">gemini-1.5-pro</option>
+        </select>
+        <div class="btn-row">
+          <button class="btn" id="saveKeysBtn">Salvar Configurações</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>☁️ Google Drive (Banco de Dados)</h2>
+        <p class="sub">Sincroniza o arquivo <b>gemini_gerenciador_db.json</b> na sua conta do Google Drive.</p>
+        <label for="driveClientIdInput">Google OAuth Client ID (.apps.googleusercontent.com)</label>
+        <input type="text" id="driveClientIdInput" placeholder="123456-abc.apps.googleusercontent.com" />
+        <div class="btn-row">
+          <button class="btn" id="driveLoginBtn">Conectar Google Drive</button>
+          <button class="btn secondary" id="driveSaveBtn">⬆️ Salvar no Drive</button>
+          <button class="btn secondary" id="driveLoadBtn">⬇️ Restaurar do Drive</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. ACOMPANHADOR -->
+    <section class="tab-view" id="tab-acompanhador">
+      <div class="card">
+        <h2>Status do Celular (Telemetria Web)</h2>
+        <div class="grid-2" id="telemetryGrid" style="margin-top:10px;">
+          <div class="stat-box"><div class="k">Bateria</div><div class="v" id="statBattery">--</div></div>
+          <div class="stat-box"><div class="k">Conexão</div><div class="v" id="statNet">--</div></div>
+          <div class="stat-box"><div class="k">Memória Local</div><div class="v" id="statStorage">--</div></div>
+          <div class="stat-box"><div class="k">Itens Salvos</div><div class="v" id="statItems">0</div></div>
+        </div>
+        <div class="btn-row"><button class="btn secondary" id="refreshStatsBtn">Atualizar Status</button></div>
+      </div>
+    </section>
+
+    <!-- 8. PAINEL DAS TAREFAS -->
+    <section class="tab-view" id="tab-tarefas">
+      <div class="card">
+        <h2>Nova Tarefa</h2>
+        <input type="text" id="tarefaInput" placeholder="O que precisa ser feito?" />
+        <div class="btn-row"><button class="btn" id="addTarefaBtn">Adicionar Tarefa</button></div>
+      </div>
+      <div id="tarefasList"></div>
+    </section>
+
+    <!-- 9. SEGUNDO CÉREBRO -->
+    <section class="tab-view" id="tab-cerebro">
+      <div class="card">
+        <h2>Memória Persistente (Contexto do Gemini)</h2>
+        <p class="sub">Tudo o que você escrever aqui é enviado automaticamente como contexto base nas conversas com o Gemini.</p>
+        <textarea id="cerebroInput" style="min-height: 220px;" placeholder="Ex: Meu nome, rotina, preferências, projetos ativos..."></textarea>
+        <div class="btn-row"><button class="btn" id="saveCerebroBtn">Salvar Segundo Cérebro</button></div>
+      </div>
+    </section>
+
+    <!-- 10. AUTOMAÇÃO DO CELULAR -->
+    <section class="tab-view" id="tab-automacao">
+      <div class="card">
+        <h2>Webhooks (MacroDroid / Tasker)</h2>
+        <p class="sub">Dispare automações reais no seu Android chamando URLs de webhook do MacroDroid.</p>
+        <label for="webhookName">Nome do Gatilho</label>
+        <input type="text" id="webhookName" placeholder="Ex: Modo Foco / Silenciar" />
+        <label for="webhookUrl">URL do Webhook</label>
+        <input type="url" id="webhookUrl" placeholder="https://trigger.macrodroid.com/..." />
+        <div class="btn-row"><button class="btn" id="addWebhookBtn">Salvar Automação</button></div>
+      </div>
+      <div id="webhooksList"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // --- ESTADO & STORAGE ---
+    const DB_KEY = "gemini_gerenciador_db_v1";
+    const CFG_KEY = "gemini_gerenciador_cfg_v1";
+    const DRIVE_FILE_NAME = "gemini_gerenciador_db.json";
+
+    let db = JSON.parse(localStorage.getItem(DB_KEY) || "null") || {
+      chat: [{ role: "ai", text: "Olá! Sou o seu Gemini Gerenciador. Configure sua chave na aba Conectores para começarmos." }],
+      ideias: [],
+      metas: [],
+      tarefas: [],
+      cerebro: "",
+      webhooks: [],
+      updatedAt: new Date().toISOString()
+    };
+
+    let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "null") || {
+      geminiKey: "",
+      geminiModel: "gemini-2.5-flash",
+      driveClientId: ""
+    };
+
+    let driveAccessToken = null;
+    let driveFileId = null;
+
+    function saveLocal() {
+      db.updatedAt = new Date().toISOString();
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      updateStats();
+    }
+
+    function saveCfg() {
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    // --- NAVEGAÇÃO & DRAWER ---
+    const drawer = document.getElementById("drawer");
+    const overlay = document.getElementById("overlay");
+    const toggleDrawer = (open) => {
+      drawer.classList.toggle("open", open);
+      overlay.classList.toggle("open", open);
+    };
+    document.getElementById("menuBtn").onclick = () => toggleDrawer(true);
+    overlay.onclick = () => toggleDrawer(false);
+
+    document.querySelectorAll(".nav-item").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-view").forEach(v => v.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+        document.getElementById("topTitle").textContent = btn.dataset.title;
+        toggleDrawer(false);
+        if (btn.dataset.tab === "acompanhador") updateStats();
+      };
+    });
+
+    // --- RENDERIZAÇÃO ---
+    function renderAll() {
+      // Chat
+      const chatBox = document.getElementById("chatMessages");
+      chatBox.innerHTML = "";
+      db.chat.forEach(m => {
+        const div = document.createElement("div");
+        div.className = "msg " + m.role;
+        div.textContent = m.text;
+        chatBox.appendChild(div);
+      });
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      // Ideias
+      const ideiasList = document.getElementById("ideiasList");
+      ideiasList.innerHTML = db.ideias.map((it, i) => `
+        <div class="list-item">
+          <div class="list-left"><span class="txt">${escapeHtml(it.text)}</span></div>
+          <button class="del-btn" onclick="delItem('ideias', ${i})">✕</button>
+        </div>`).join("");
+
+      // Metas
+      const metasList = document.getElementById("metasList");
+      metasList.innerHTML = db.metas.map((it, i) => `
+        <div class="list-item ${it.done ? 'done' : ''}">
+          <div class="list-left">
+            <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleItem('metas', ${i})" />
+            <span class="txt">${escapeHtml(it.text)}</span>
+          </div>
+          <button class="del-btn" onclick="delItem('metas', ${i})">✕</button>
+        </div>`).join("");
+
+      // Tarefas
+      const tarefasList = document.getElementById("tarefasList");
+      tarefasList.innerHTML = db.tarefas.map((it, i) => `
+        <div class="list-item ${it.done ? 'done' : ''}">
+          <div class="list-left">
+            <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleItem('tarefas', ${i})" />
+            <span class="txt">${escapeHtml(it.text)}</span>
+          </div>
+          <button class="del-btn" onclick="delItem('tarefas', ${i})">✕</button>
+        </div>`).join("");
+
+      // Webhooks
+      const whList = document.getElementById("webhooksList");
+      whList.innerHTML = db.webhooks.map((w, i) => `
+        <div class="list-item">
+          <div class="list-left">
+            <div><strong>${escapeHtml(w.name)}</strong><br><small style="color:var(--text-muted)">${escapeHtml(w.url)}</small></div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn" style="padding:6px 10px; font-size:12px;" onclick="runWebhook(${i})">▶</button>
+            <button class="del-btn" onclick="delItem('webhooks', ${i})">✕</button>
+          </div>
+        </div>`).join("");
+
+      // Campos
+      document.getElementById("cerebroInput").value = db.cerebro || "";
+      document.getElementById("geminiKeyInput").value = cfg.geminiKey || "";
+      document.getElementById("geminiModelInput").value = cfg.geminiModel || "gemini-2.5-flash";
+      document.getElementById("driveClientIdInput").value = cfg.driveClientId || "";
+      updateStats();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    window.delItem = (key, idx) => { db[key].splice(idx, 1); saveLocal(); renderAll(); };
+    window.toggleItem = (key, idx) => { db[key][idx].done = !db[key][idx].done; saveLocal(); renderAll(); };
+    window.runWebhook = async (idx) => {
+      const w = db.webhooks[idx];
+      try {
+        await fetch(w.url, { mode: "no-cors" });
+        showToast("Gatilho enviado: " + w.name);
+      } catch (e) { showToast("Erro ao disparar webhook"); }
+    };
+
+    // --- AÇÕES DOS BOTÕES ---
+    document.getElementById("addIdeiaBtn").onclick = () => {
+      const el = document.getElementById("ideiaInput");
+      if (!el.value.trim()) return;
+      db.ideias.unshift({ text: el.value.trim(), date: new Date().toISOString() });
+      el.value = ""; saveLocal(); renderAll(); showToast("Ideia salva!");
+    };
+
+    document.getElementById("addMetaBtn").onclick = () => {
+      const el = document.getElementById("metaInput");
+      if (!el.value.trim()) return;
+      db.metas.unshift({ text: el.value.trim(), done: false });
+      el.value = ""; saveLocal(); renderAll(); showToast("Meta adicionada!");
+    };
+
+    document.getElementById("addTarefaBtn").onclick = () => {
+      const el = document.getElementById("tarefaInput");
+      if (!el.value.trim()) return;
+      db.tarefas.unshift({ text: el.value.trim(), done: false });
+      el.value = ""; saveLocal(); renderAll(); showToast("Tarefa adicionada!");
+    };
+
+    document.getElementById("saveCerebroBtn").onclick = () => {
+      db.cerebro = document.getElementById("cerebroInput").value;
+      saveLocal(); showToast("Segundo cérebro atualizado!");
+    };
+
+    document.getElementById("addWebhookBtn").onclick = () => {
+      const name = document.getElementById("webhookName").value.trim();
+      const url = document.getElementById("webhookUrl").value.trim();
+      if (!name || !url) return showToast("Preencha nome e URL");
+      db.webhooks.push({ name, url });
+      document.getElementById("webhookName").value = "";
+      document.getElementById("webhookUrl").value = "";
+      saveLocal(); renderAll(); showToast("Automação salva!");
+    };
+
+    document.getElementById("saveKeysBtn").onclick = () => {
+      cfg.geminiKey = document.getElementById("geminiKeyInput").value.trim();
+      cfg.geminiModel = document.getElementById("geminiModelInput").value;
+      cfg.driveClientId = document.getElementById("driveClientIdInput").value.trim();
+      saveCfg(); showToast("Configurações salvas localmente!");
+    };
+
+    document.getElementById("clearChatBtn").onclick = () => {
+      db.chat = [{ role: "ai", text: "Histórico limpo. Como posso ajudar agora?" }];
+      saveLocal(); renderAll(); showToast("Chat limpo!");
+    };
+
+    document.getElementById("exportJsonBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = DRIVE_FILE_NAME;
+      a.click();
+    };
+
+    // --- GEMINI API ---
+    async function askGemini(promptText) {
+      if (!cfg.geminiKey) {
+        return "Configure sua chave da API do Gemini na aba Conectores primeiro.";
+      }
+      const contexto = `
+Você é o assistente pessoal Gemini Gerenciador do Celular. Responda em português de forma clara e objetiva.
+[SEGUNDO CÉREBRO]: ${db.cerebro || "Vazio"}
+[TAREFAS]: ${db.tarefas.map(t => (t.done ? "[x] " : "[ ] ") + t.text).join("; ") || "Nenhuma"}
+[METAS]: ${db.metas.map(m => (m.done ? "[x] " : "[ ] ") + m.text).join("; ") || "Nenhuma"}
+[IDEIAS]: ${db.ideias.map(i => i.text).join("; ") || "Nenhuma"}
+      `.trim();
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.geminiModel}:generateContent?key=${encodeURIComponent(cfg.geminiKey)}`;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: contexto }] },
+            contents: [{ role: "user", parts: [{ text: promptText }] }]
+          })
+        });
+        const data = await res.json();
+        if (data.error) return "Erro da API: " + data.error.message;
+        return data.candidates?.[0]?.content?.parts?.[0]?.text || "Sem resposta do modelo.";
+      } catch (err) {
+        return "Falha de conexão com o Gemini: " + err.message;
+      }
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      db.chat.push({ role: "user", text });
+      db.chat.push({ role: "ai", text: "Pensando..." });
+      renderAll();
+
+      const reply = await askGemini(text);
+      db.chat[db.chat.length - 1].text = reply;
+      saveLocal(); renderAll();
+    }
+
+    document.getElementById("sendBtn").onclick = sendMessage;
+    document.getElementById("chatInput").onkeydown = (e) => { if (e.key === "Enter") sendMessage(); };
+
+    document.getElementById("genBriefingBtn").onclick = async () => {
+      const out = document.getElementById("briefingOutput");
+      out.textContent = "Gerando resumo com o Gemini...";
+      out.textContent = await askGemini("Faça um resumo executivo curto do meu dia com base nas minhas tarefas pendentes, metas e ideias, sugerindo as 3 prioridades imediatas.");
+    };
+
+    // --- GOOGLE DRIVE API (OAuth 2.0) ---
+    document.getElementById("driveLoginBtn").onclick = () => {
+      const clientId = document.getElementById("driveClientIdInput").value.trim();
+      if (!clientId) return showToast("Informe o Google OAuth Client ID");
+      cfg.driveClientId = clientId; saveCfg();
+
+      if (!window.google?.accounts?.oauth2) {
+        return showToast("Aguarde o carregamento do script do Google...");
+      }
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: "https://www.googleapis.com/auth/drive.file",
+        callback: (resp) => {
+          if (resp.error) return showToast("Erro OAuth: " + resp.error);
+          driveAccessToken = resp.access_token;
+          const badge = document.getElementById("syncStatus");
+          badge.textContent = "☁️ Drive OK";
+          badge.classList.add("ok");
+          showToast("Conectado ao Google Drive!");
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: "consent" });
+    };
+
+    async function findDriveFile() {
+      const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+        headers: { Authorization: "Bearer " + driveAccessToken }
+      });
+      const data = await res.json();
+      return data.files?.[0]?.id || null;
+    }
+
+    document.getElementById("driveSaveBtn").onclick = async () => {
+      if (!driveAccessToken) return showToast("Conecte ao Google Drive primeiro!");
+      try {
+        if (!driveFileId) driveFileId = await findDriveFile();
+        const metadata = { name: DRIVE_FILE_NAME, mimeType: "application/json" };
+        const form = new FormData();
+        form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+        form.append("file", new Blob([JSON.stringify(db, null, 2)], { type: "application/json" }));
+
+        const url = driveFileId
+          ? `https://www.googleapis.com/upload/drive/v3/files/${driveFileId}?uploadType=multipart`
+          : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+        const res = await fetch(url, {
+          method: driveFileId ? "PATCH" : "POST",
+          headers: { Authorization: "Bearer " + driveAccessToken },
+          body: form
+        });
+        const data = await res.json();
+        if (data.id) { driveFileId = data.id; showToast("Salvo no Google Drive!"); }
+        else showToast("Erro ao salvar no Drive.");
+      } catch (e) { showToast("Falha ao salvar: " + e.message); }
+    };
+
+    document.getElementById("driveLoadBtn").onclick = async () => {
+      if (!driveAccessToken) return showToast("Conecte ao Google Drive primeiro!");
+      try {
+        driveFileId = await findDriveFile();
+        if (!driveFileId) return showToast("Nenhum backup encontrado no Drive.");
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media`, {
+          headers: { Authorization: "Bearer " + driveAccessToken }
+        });
+        db = await res.json();
+        saveLocal(); renderAll();
+        showToast("Dados restaurados do Google Drive!");
+      } catch (e) { showToast("Erro ao restaurar: " + e.message); }
+    };
+
+    // --- TELEMETRIA ---
+    async function updateStats() {
+      document.getElementById("statNet").textContent = navigator.onLine ? "Online" : "Offline";
+      document.getElementById("statItems").textContent = db.tarefas.length + db.metas.length + db.ideias.length;
+      const bytes = new Blob([localStorage.getItem(DB_KEY) || ""]).size;
+      document.getElementById("statStorage").textContent = (bytes / 1024).toFixed(1) + " KB";
+      if (navigator.getBattery) {
+        try {
+          const b = await navigator.getBattery();
+          document.getElementById("statBattery").textContent = Math.round(b.level * 100) + "%" + (b.charging ? " ⚡" : "");
+        } catch { document.getElementById("statBattery").textContent = "N/D"; }
+      } else {
+        document.getElementById("statBattery").textContent = "N/D";
+      }
+    }
+    document.getElementById("refreshStatsBtn").onclick = updateStats;
+
+    renderAll();
+  </script>
+</body>
+</html>
